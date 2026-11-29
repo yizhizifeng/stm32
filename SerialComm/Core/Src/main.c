@@ -41,14 +41,17 @@
 
 /* Private variables ---------------------------------------------------------*/
 UART_HandleTypeDef huart2;
+DMA_HandleTypeDef hdma_usart2_tx;
+DMA_HandleTypeDef hdma_usart2_rx;
 
 /* USER CODE BEGIN PV */
-  uint8_t receivedData[2];
+  uint8_t receivedData[50];
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
+static void MX_DMA_Init(void);
 static void MX_USART2_UART_Init(void);
 /* USER CODE BEGIN PFP */
 
@@ -56,10 +59,18 @@ static void MX_USART2_UART_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+/* IDLE 接收：数据收完、总线一空闲就触发，长度不定（1~2 字节都能处理） */
+/* 注意：用 ReceiveToIdle_IT 时，只有这个回调会被调用，RxCpltCallback 不会触发 */
+void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
 {
-    HAL_UART_Transmit_IT(&huart2, receivedData, 2); /* 回车换行，方便电脑显示 */
-    /* 先根据第 2 个字符决定亮/灭：'0' = 灭，其它 = 亮 */
+  if (huart->Instance != USART2)
+  {
+    return;
+  }
+
+  /* Size = 本帧实际收到的字节数 */
+  if (Size >= 2)
+  {
     GPIO_PinState state = (receivedData[1] == '0') ? GPIO_PIN_RESET : GPIO_PIN_SET;
 
     if (receivedData[0] == 'R')
@@ -70,7 +81,13 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
     {
       HAL_GPIO_WritePin(LED_GREEN_GPIO_Port, LED_GREEN_Pin, state);
     }
-   HAL_UART_Receive_IT(&huart2, receivedData, 2); /* 先接收，后回显，避免电脑显示乱序 */
+  }
+
+  /* 回显：中断方式发送，不需要 DMA */
+  HAL_UART_Transmit_IT(&huart2, receivedData, Size);
+
+  /* 重新开闸，继续等下一帧 */
+  HAL_UARTEx_ReceiveToIdle_IT(&huart2, receivedData, sizeof(receivedData));
 }
 /* USER CODE END 0 */
 
@@ -103,20 +120,22 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_DMA_Init();
   MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
 
-  HAL_UART_Receive_IT(&huart2, receivedData, 2); /* 先接收，后回显，避免电脑显示乱序 */
+  // HAL_UART_Receive_DMA(&huart2, receivedData, 2); /* 鍏堟帴鏀讹紝鍚庡洖鏄撅紝閬垮厤鐢佃剳鏄剧ず涔卞簭 */
+  HAL_UARTEx_ReceiveToIdle_IT(&huart2, receivedData, sizeof(receivedData)); /* IDLE 接收：收到数据后总线空闲即触发 */
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    /* 收满 2 个字节：receivedData[0] = 命令字母(R/G)，receivedData[1] = '0'关 / '1'开 */
+    /* 鏀舵弧 2 涓瓧鑺傦細receivedData[0] = 鍛戒护瀛楁瘝(R/G)锛宺eceivedData[1] = '0'鍏?/ '1'寮€ */
     // HAL_UART_Receive(&huart2, receivedData, 2, HAL_MAX_DELAY);
 
-    // HAL_UART_Transmit(&huart2, receivedData, 2, HAL_MAX_DELAY);   /* 回显，方便电脑确认 */
+    // HAL_UART_Transmit(&huart2, receivedData, 2, HAL_MAX_DELAY);   /* 鍥炴樉锛屾柟渚跨數鑴戠‘璁?*/
 
 
     // HAL_UART_Transmit(&huart2, (uint8_t*)msg, strlen(msg), HAL_MAX_DELAY);
@@ -197,6 +216,25 @@ static void MX_USART2_UART_Init(void)
   /* USER CODE BEGIN USART2_Init 2 */
 
   /* USER CODE END USART2_Init 2 */
+
+}
+
+/**
+  * Enable DMA controller clock
+  */
+static void MX_DMA_Init(void)
+{
+
+  /* DMA controller clock enable */
+  __HAL_RCC_DMA1_CLK_ENABLE();
+
+  /* DMA interrupt init */
+  /* DMA1_Channel6_IRQn interrupt configuration */
+  HAL_NVIC_SetPriority(DMA1_Channel6_IRQn, 0, 0);
+  HAL_NVIC_EnableIRQ(DMA1_Channel6_IRQn);
+  /* DMA1_Channel7_IRQn interrupt configuration */
+  HAL_NVIC_SetPriority(DMA1_Channel7_IRQn, 0, 0);
+  HAL_NVIC_EnableIRQ(DMA1_Channel7_IRQn);
 
 }
 
