@@ -43,7 +43,7 @@
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
-
+  uint8_t receivedData[2];
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -56,7 +56,22 @@ static void MX_USART2_UART_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+    HAL_UART_Transmit_IT(&huart2, receivedData, 2); /* 回车换行，方便电脑显示 */
+    /* 先根据第 2 个字符决定亮/灭：'0' = 灭，其它 = 亮 */
+    GPIO_PinState state = (receivedData[1] == '0') ? GPIO_PIN_RESET : GPIO_PIN_SET;
 
+    if (receivedData[0] == 'R')
+    {
+      HAL_GPIO_WritePin(LED_RED_GPIO_Port, LED_RED_Pin, state);
+    }
+    else if (receivedData[0] == 'G')
+    {
+      HAL_GPIO_WritePin(LED_GREEN_GPIO_Port, LED_GREEN_Pin, state);
+    }
+   HAL_UART_Receive_IT(&huart2, receivedData, 2); /* 先接收，后回显，避免电脑显示乱序 */
+}
 /* USER CODE END 0 */
 
 /**
@@ -90,7 +105,8 @@ int main(void)
   MX_GPIO_Init();
   MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
-  uint8_t receivedData[2];
+
+  HAL_UART_Receive_IT(&huart2, receivedData, 2); /* 先接收，后回显，避免电脑显示乱序 */
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -98,20 +114,10 @@ int main(void)
   while (1)
   {
     /* 收满 2 个字节：receivedData[0] = 命令字母(R/G)，receivedData[1] = '0'关 / '1'开 */
-    HAL_UART_Receive(&huart2, receivedData, 2, HAL_MAX_DELAY);
-    HAL_UART_Transmit(&huart2, receivedData, 2, HAL_MAX_DELAY);   /* 回显，方便电脑确认 */
+    // HAL_UART_Receive(&huart2, receivedData, 2, HAL_MAX_DELAY);
 
-    /* 先根据第 2 个字符决定亮/灭：'0' = 灭，其它 = 亮 */
-    GPIO_PinState state = (receivedData[1] == '0') ? GPIO_PIN_RESET : GPIO_PIN_SET;
+    // HAL_UART_Transmit(&huart2, receivedData, 2, HAL_MAX_DELAY);   /* 回显，方便电脑确认 */
 
-    if (receivedData[0] == 'R')
-    {
-      HAL_GPIO_WritePin(LED_RED_GPIO_Port, LED_RED_Pin, state);
-    }
-    else if (receivedData[0] == 'G')
-    {
-      HAL_GPIO_WritePin(LED_GREEN_GPIO_Port, LED_GREEN_Pin, state);
-    }
 
     // HAL_UART_Transmit(&huart2, (uint8_t*)msg, strlen(msg), HAL_MAX_DELAY);
     // HAL_Delay(1000); // Delay for 1 second
