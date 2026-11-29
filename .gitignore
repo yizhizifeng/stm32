@@ -60,3 +60,12 @@ $RECYCLE.BIN/
 *.local
 *.pem
 *.key
+# ===== CubeMX 生成的 ST HAL 库（65MB，用 .ioc 重建）=====
+Drivers/
+
+# ===== 本地保留、不纳入版本管理 =====
+中国近代史实践作业/
+9-1 串口发送/
+F407_歌曲/
+# ===== 本地保留、不纳入版本管理 =====
+F407_点灯/User/buzzer_song.c
